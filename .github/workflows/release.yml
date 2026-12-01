@@ -1,16 +1,31 @@
 name: Release
 
+# Manual release to PyPI: nothing is published automatically.
+#
+# How to release a version:
+#   1. Set __version__ in metasbt/__init__.py, commit, and create a tag with the same name
+#      (for example, 0.1.6)
+#   2. Open Actions > Release > Run workflow, leave the branch on "main", and type the tag
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish on PyPI (for example, 0.1.6)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   build:
     name: Build distribution
     runs-on: ubuntu-latest
     steps:
+      # Build the code of the tag, not the code of the branch the workflow is started from
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -26,6 +41,17 @@ jobs:
       - name: Check distribution
         run: twine check dist/*
 
+      # Stop here if the version in metasbt/__init__.py is not the same as the tag
+      - name: Check that the package version matches the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          ls -l dist/
+          if [ ! -f "dist/metasbt-$TAG.tar.gz" ]; then
+            echo "::error::The package version does not match the tag $TAG"
+            exit 1
+          fi
+
       - name: Upload distribution artifact
         uses: actions/upload-artifact@v4
         with:
@@ -38,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/MetaSBT/
+      url: https://pypi.org/project/MetaSBT/${{ inputs.tag }}/
     permissions:
       id-token: write  # Required for OIDC trusted publishing
     steps:
