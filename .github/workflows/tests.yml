@@ -7,7 +7,7 @@ jobs:
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -31,9 +31,16 @@ jobs:
           conda-remove-defaults: true
           auto-activate: false
 
-      # Same requirements as the Bioconda recipe and pyproject.toml, resolved in one step
+      # Same requirements as the Bioconda recipe and pyproject.toml, resolved in one step.
+      # "metasbt test" does not run quality control, so the reference data of CheckM are not
+      # needed here. The checkm-genome package downloads them from Zenodo while it is being
+      # installed, unless CHECKM_DATA_DIR points to a folder that already contains
+      # genome_tree/genome_tree.derep.txt: an empty file is enough to skip the download
       - name: Install external tools and Python dependencies via conda
         run: |
+          export CHECKM_DATA_DIR="$HOME/checkm_data"
+          mkdir -p "$CHECKM_DATA_DIR/genome_tree"
+          touch "$CHECKM_DATA_DIR/genome_tree/genome_tree.derep.txt"
           conda install -y -n metasbt \
             "howdesbt>=2.00.15" \
             "ntcard>=1.2.2" \
@@ -53,17 +60,6 @@ jobs:
             pip
           conda list -n metasbt
 
-      - name: Cache CheckV database
-        id: cache-checkv-db
-        uses: actions/cache@v4
-        with:
-          path: ~/checkv_db
-          key: checkv-db-${{ runner.os }}-v1
-
-      - name: Download CheckV database
-        if: steps.cache-checkv-db.outputs.cache-hit != 'true'
-        run: checkv download_database ~/checkv_db
-
       - name: Install MetaSBT
         run: pip install --no-deps -e .
 
@@ -74,5 +70,4 @@ jobs:
           metasbt test --references test/references.tsv --mags test/mags.txt 2>&1 | tee test.log
           grep -Eq "^OK( |$)" test.log
         env:
-          CHECKVDB: ~/checkv_db
           PYTHONUNBUFFERED: "1"
