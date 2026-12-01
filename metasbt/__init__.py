@@ -7,4 +7,4 @@ modules and how to use the framework and its databases."""
 __author__ = ("Fabio Cumbo (fabio.cumbo@gmail.com)")
 
 __version__ = "0.1.6"
-__date__ = "May 29, 2026"
+__date__ = "Dec 1, 2026"
