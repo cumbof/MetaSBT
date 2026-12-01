@@ -2654,7 +2654,7 @@ class Database(object):
                     _, sketch_dists = self.__class__.dist(sketch_filepath, sketches[pos+1:], self.metadata["kmer_size"], tmp=self.tmp, resume=False)
 
                     # Select sketch replicas
-                    sketch_clones = {os.path.splitext(os.path.basename(sketch_target))[0]: sketch_dist for sketch_target in sketch_dists if sketch_dist <= threshold}
+                    sketch_clones = {os.path.splitext(os.path.basename(sketch_target))[0]: sketch_dist for sketch_target, sketch_dist in sketch_dists.items() if sketch_dist <= threshold}
 
                     if sketch_clones:
                         # Define the input file name
@@ -2694,7 +2694,7 @@ class Database(object):
                         closest_genome = list(genome_profile["genome"].keys())[0].split("|")[-1][3:]
 
                         # Retrieve the ANI distance with the closest genome
-                        closest_genome_distance = genome_profile["genome"][closest_genome]
+                        closest_genome_distance = list(genome_profile["genome"].values())[0]
 
                         if closest_genome_distance <= threshold:
                             # Define the input file name
@@ -2718,7 +2718,7 @@ class Database(object):
                     closest_genome = list(genome_profile["genome"].keys())[0].split("|")[-1][3:]
 
                     # Retrieve the ANI distance with the closest genome
-                    closest_genome_distance = genome_profile["genome"][closest_genome]
+                    closest_genome_distance = list(genome_profile["genome"].values())[0]
 
                     if closest_genome_distance <= threshold:
                         # Define the input file name
@@ -4062,7 +4062,7 @@ class Entry(object):
                     target_sketches = [search_in[target].sketch_filepath for target in children[pos+1:]]
 
                     # Compute the ANI distance between source and targets
-                    _, dists = self.database.__class__.dist(source_sketch, target_sketches, self.database.metadata["kmer_size"], tmp=self.tmp, resume=False)
+                    _, dists = self.database.__class__.dist(source_sketch, target_sketches, self.database.metadata["kmer_size"], tmp=self.database.tmp, resume=False)
 
                     # Keep track of the ANI distances
                     for target_sketch in dists:
