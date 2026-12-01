@@ -2,17 +2,11 @@ name: Release
 
 # Manual release to PyPI: nothing is published automatically.
 #
-# How to release a version:
-#   1. Set __version__ in metasbt/__init__.py, commit, and create a tag with the same name
-#      (for example, 0.1.6)
-#   2. Open Actions > Release > Run workflow, leave the branch on "main", and type the tag
+# Actions > Release > Run workflow publishes the newest tag of the form x.y.z (for example,
+# 0.1.6). It stops without publishing if that version is already on PyPI, or if the tag is
+# not the same as __version__ in metasbt/__init__.py.
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to publish on PyPI (for example, 0.1.6)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -21,11 +15,37 @@ jobs:
   build:
     name: Build distribution
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.newest.outputs.tag }}
     steps:
+      - name: Find the newest tag
+        id: newest
+        run: |
+          tag="$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" \
+            | sed 's#.*refs/tags/##' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(\.post[0-9]+)?$' \
+            | sort -V | tail -n 1)"
+          if [ -z "$tag" ]; then
+            echo "::error::No tag of the form x.y.z was found"
+            exit 1
+          fi
+          echo "Newest tag: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Stop if this version is already on PyPI
+        env:
+          TAG: ${{ steps.newest.outputs.tag }}
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/MetaSBT/$TAG/json" || true)"
+          if [ "$code" = "200" ]; then
+            echo "::error::MetaSBT $TAG is already on PyPI. To release a new version, create its tag first."
+            exit 1
+          fi
+
       # Build the code of the tag, not the code of the branch the workflow is started from
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: refs/tags/${{ steps.newest.outputs.tag }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -44,7 +64,7 @@ jobs:
       # Stop here if the version in metasbt/__init__.py is not the same as the tag
       - name: Check that the package version matches the tag
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.newest.outputs.tag }}
         run: |
           ls -l dist/
           if [ ! -f "dist/metasbt-$TAG.tar.gz" ]; then
@@ -64,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/MetaSBT/${{ inputs.tag }}/
+      url: https://pypi.org/project/MetaSBT/${{ needs.build.outputs.tag }}/
     permissions:
       id-token: write  # Required for OIDC trusted publishing
     steps:
@@ -76,3 +96,8 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+      - name: Summary
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: echo "MetaSBT $TAG was published on PyPI" >> "$GITHUB_STEP_SUMMARY"
